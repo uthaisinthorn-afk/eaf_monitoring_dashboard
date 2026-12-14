@@ -13915,7 +13915,19 @@ function activePartsIds() {
   return Object.keys(CEDAR_STATUS).filter(m => !partsCancelled.has(m) && manualStatusFor(m, CEDAR_STATUS[m][2]) !== 'ok');
 }
 // [11/12/2569] สถานะที่บันทึกเอง เก็บใน Sheet "MANUAL_STATUS" ด้วย → ทุกเครื่องเห็นตรงกัน
+// ส่งขึ้น Sheet เฉพาะเมื่อ Apps Script ตอบ getManualStatus ได้จริง — สคริปต์เวอร์ชันเก่าจะเอาคำสั่งนี้ไปลงเป็นแถว PM เปล่า
+let manualServerOk = false;
+// จำสถานะที่ช่างบันทึกเอง (ใช้ร่วมกันทั้งปุ่มบันทึกสถานะ / ฟอร์ม PM / จบโหมด PM)
+function setManualStatus(mid, st) {
+  mid = String(mid || '').trim();
+  if (!mid) return;
+  manualSt[mid] = { st: st, date: todayISO(), ts: Date.now() };
+  saveManualSt();
+  pushManualStatus(mid, st);
+  if (st === 'ok') orderingSet.delete(mid);
+}
 function pushManualStatus(mid, st, date) {
+  if (!manualServerOk) return;
   try {
     fetch(GS_URL, {
       method: 'POST', mode: 'no-cors',
@@ -13933,19 +13945,22 @@ async function syncManualStatus() {
     if (!res.ok) return false;
     const json = await res.json();
     if (!json || !json.manual) return false;
+    manualServerOk = true;
     const server = json.manual, now = Date.now();
     let changed = false;
     Object.keys(manualSt).forEach(mid => {
       if (server[mid]) return;
       const m = manualSt[mid];
-      if (!m.ts) {   // บันทึกไว้ก่อนมีระบบนี้ (จำแค่ในเครื่อง) → ส่งขึ้น Sheet ครั้งเดียว
-        m.ts = now; pushManualStatus(mid, m.st, m.date); changed = true;
-      } else if (now - m.ts > 10 * 60 * 1000) { delete manualSt[mid]; changed = true; }
+      if (!m.synced) {   // ยังไม่เคยขึ้น Sheet (เช่น บันทึกตอนสคริปต์ยังเป็นเวอร์ชันเก่า) → ส่งขึ้นใหม่ ห้ามลบทิ้ง
+        if (!m.ts) m.ts = now;
+        pushManualStatus(mid, m.st, m.date); changed = true;
+      } else if (now - m.ts > 10 * 60 * 1000) { delete manualSt[mid]; changed = true; }  // เคยอยู่ใน Sheet แล้วถูกลบออก
     });
     Object.keys(server).forEach(mid => {
       const s = server[mid], m = manualSt[mid];
-      if (!m || (s.ts || 0) >= (m.ts || 0) && (m.st !== s.st || m.date !== s.date)) {
-        manualSt[mid] = { st: s.st, date: s.date, ts: s.ts || now, by: s.by || '' }; changed = true;
+      if (m && !m.synced) { m.synced = true; changed = true; }
+      if (!m ||(s.ts || 0) >= (m.ts || 0) && (m.st !== s.st || m.date !== s.date)) {
+        manualSt[mid] = { st: s.st, date: s.date, ts: s.ts || now, by: s.by || '', synced: true }; changed = true;
       }
     });
     if (changed) {
@@ -14562,6 +14577,8 @@ function finishPM() {
   let count = 0;
   pmSet.forEach(i => {
     overrides[i] = 'ok';
+    RAW[i][2] = 1;
+    setManualStatus(RAW[i][0], 'ok');
     count++;
   });
   saveOverrides();
@@ -15181,10 +15198,8 @@ function saveStatus() {
   overrides[selIdx] = selModalStatus;
   RAW[selIdx][2] = selModalStatus === 'ok' ? 1 : 2;
   const manMid = String(RAW[selIdx][0] || '').trim();
-  manualSt[manMid] = { st: selModalStatus, date: todayISO(), ts: Date.now() };
-  saveManualSt();
-  pushManualStatus(manMid, selModalStatus);
-  if (selModalStatus === 'ok') { orderingSet.delete(manMid); applyOrderingStyles(); }
+  setManualStatus(manMid, selModalStatus);
+  if (selModalStatus === 'ok') applyOrderingStyles();
   if (pmSet.has(selIdx)) pmSet.delete(selIdx);
   saveOverrides(); savePMSet();
   closeModal(); render();
@@ -16337,9 +16352,15 @@ async function pmDoSubmit() {
     } else {
       pmSet.add(pmSelIdx);
     }
+    // ฟอร์ม PM "ดำเนินการได้/ชำรุด" ต้องจำเหมือนปุ่มบันทึกสถานะ ไม่งั้นรอบ sync ถัดไป Cedar จะดันกลับเป็นชำรุด
+    if (pmStatus === 'ok' || pmStatus === 'broken') {
+      RAW[pmSelIdx][2] = pmStatus === 'ok' ? 1 : 2;
+      setManualStatus(RAW[pmSelIdx][0], pmStatus);
+    }
     saveOverrides(); savePMSet();
     render();
-    const stMap2 = {ok:'✅ ดำเนินการได้', broken:'🔴 เครื่องชำรุด/รออะไหล่', unavail:'🚫 เจ้าหน้าที่ไม่สะดวก', order:'🛒 รอสั่งซื้ออะไหล่'};
+    applyOrderingStyles();
+    const stMap2= {ok:'✅ ดำเนินการได้', broken:'🔴 เครื่องชำรุด/รออะไหล่', unavail:'🚫 เจ้าหน้าที่ไม่สะดวก', order:'🛒 รอสั่งซื้ออะไหล่'};
     showToast('📋 PM บันทึกแล้ว — ' + (stMap2[pmStatus]||pmStatus));
   }
 
