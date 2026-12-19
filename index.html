@@ -799,6 +799,8 @@ body{font-family:'Sarabun',sans-serif;background:var(--bg);color:var(--text);min
   @keyframes markerPulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:0.45;transform:scale(1.18);}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
 
@@ -16101,6 +16103,15 @@ function pmQuickPrint() {
 }
 
 function pmPrintCheckSheet() {
+  const html = pmBuildCheckSheetHtml();
+  const w = window.open('', '_blank', 'width=960,height=750');
+  if (!w) { alert('⚠️ กรุณาอนุญาต pop-up'); return; }
+  w.document.write(html);
+  w.document.close();
+}
+
+// สร้าง HTML ใบ Check Sheet จากข้อมูลในฟอร์ม PM ตอนนี้ (ใช้ทั้งพิมพ์เอง และสร้าง PDF อัตโนมัติตอนกดส่งฟอร์ม)
+function pmBuildCheckSheetHtml() {
   const labels = pmChecklistItems();
   const checked = pmChecklistIdxArr().map(n => document.getElementById('pm-c'+n)?.checked || false);
   const roundLabel = pmRound === 'S' ? 'S (12 รายการ)' : 'M (10 รายการ)';
@@ -16185,9 +16196,44 @@ function pmPrintCheckSheet() {
     '<button class="print-btn" onclick="window.print()">🖨️ พิมพ์ Check Sheet</button>' +
     '</body></html>';
 
-  const w = window.open('', '_blank', 'width=960,height=750');
-  w.document.write(html);
-  w.document.close();
+  return html;
+}
+
+// ═══ 📄 Check Sheet อัตโนมัติ: กดส่งฟอร์ม PM → สร้าง PDF ใบ Check Sheet → เก็บใน Google Drive + ใส่ลิงก์ในชีต EF_LOG (ไม่ส่งอีเมล) ═══
+// แปลง HTML เป็น PDF A4 หน้าเดียว คืนค่าเป็น data URI
+async function pmHtmlToPdf(html) {
+  if (typeof html2canvas === 'undefined' || !window.jspdf) throw new Error('ไลบรารีสร้าง PDF ยังโหลดไม่เสร็จ (ต้องต่ออินเทอร์เน็ต)');
+  // ปรับสไตล์ให้เป็นกระดาษขาวเต็มความกว้าง + ฟอนต์ไทย (ตัดเงา/ขอบเทาของหน้าพรีวิวออก)
+  const pdfCss = '<style>@import url("https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap");</style>' +
+    '<style>body{background:#fff!important;margin:0!important;font-family:"Sarabun","TH Sarabun New",Arial,sans-serif!important}' +
+    '.page{margin:0!important;box-shadow:none!important;width:100%!important;min-height:0!important;padding:10mm 12mm!important}.print-btn{display:none!important}</style>';
+  html = html.replace('<head>', '<head>' + pdfCss);
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;left:-9999px;top:0;width:794px;height:1123px;border:0';
+  document.body.appendChild(f);
+  try {
+    const doc = f.contentDocument; doc.open(); doc.write(html); doc.close();
+    await new Promise(res => { if (doc.readyState === 'complete') res(); else f.onload = res; });
+    try { await doc.fonts.ready; } catch(e) {}
+    const canvas = await html2canvas(doc.body, { scale: 2, windowWidth: 794, backgroundColor: '#ffffff', ignoreElements: el => el.classList && el.classList.contains('print-btn') });
+    const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const k = Math.min(210 / canvas.width, 297 / canvas.height);
+    const w = canvas.width * k, h = canvas.height * k;
+    pdf.addImage(canvas.toDataURL('image/jpeg', .9), 'JPEG', (210 - w) / 2, 0, w, h);
+    return pdf.output('datauristring');
+  } finally { f.remove(); }
+}
+// ส่ง PDF ไป Drive แยกจากการบันทึกฟอร์ม PM (ถ้าสร้าง PDF ไม่สำเร็จ ไม่กระทบการบันทึกฟอร์ม)
+async function pmUploadCheckSheet(html, machineId, date, operator) {
+  try {
+    const pdf = await pmHtmlToPdf(html);
+    await fetch(GS_PM, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'save_check_sheet', machine_id: machineId, date: date, operator: operator, pdf: pdf }) });
+    showToast('📄 ส่ง Check Sheet PDF ไป Google Drive แล้ว');
+  } catch (e) {
+    console.warn('Check Sheet PDF failed:', e.message);
+    showToast('⚠️ สร้าง Check Sheet PDF ไม่สำเร็จ — ' + e.message, 'warn');
+  }
 }
 
 // ═══ 🛒 อัปโหลดไฟล์ Excel จาก Cedar → เครื่องที่ใบงานยังเปิด (51 รอเบิกอะไหล่ / 51-3 รอ PCSM) เป็นสีเหลืองทันที ═══
@@ -16338,6 +16384,9 @@ async function pmDoSubmit() {
 
   // 🔔 เตือนด้วยเสียง: ลืมปิดฝ้าหรือเปล่า (ข้ามกรณีเจ้าหน้าที่ไม่สะดวก = ไม่ได้เปิดฝ้า)
   if (pmStatus !== 'unavail') pmCeilingReminder();
+  // 📄 สร้าง HTML Check Sheet ตอนนี้เลย (ก่อนฟอร์มปิด/รีเซ็ต) แล้วส่ง PDF ไป Drive ตอนท้าย — ไม่ส่งอีเมล
+  let checkSheetHtml = null;
+  if (pmStatus !== 'unavail') { try { checkSheetHtml = pmBuildCheckSheetHtml(); } catch(e) { console.warn('check sheet build:', e.message); } }
 
   // ── อัปเดต RAW + Dashboard ทันที (ก่อน fetch) ──
   if (pmSelIdx !== null) {
@@ -16415,6 +16464,8 @@ async function pmDoSubmit() {
     // Silent fail — data already saved locally
     console.warn('Google Sheets sync failed:', e.message);
   }
+  // ส่ง PDF Check Sheet ตามหลังการบันทึกแถว PM (ให้ลิงก์ไปใส่ในแถวล่าสุดของเครื่องนี้)
+  if (checkSheetHtml) pmUploadCheckSheet(checkSheetHtml, payload.machine_id, payload.date, payload.operator);
 }
 
 // ─── KPI PANEL ───────────────────────────────────────────
