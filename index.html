@@ -16438,7 +16438,7 @@ function eafCsData(log){
   const bad = /ชำรุด|broken|หยุด|ซ่อม/.test(log.status || '');
   const fz = String(log.floor_zone || '');
   return {
-    app:'EAF', url:GS_URL, unit:'Exhaust Air Fan', id:log.machine_id, place:fz.replace('/', ' / โซน '), location:log.location || '',
+    app:'EAF', url:GS_URL, unit:'Exhaust Air Fan', id:log.machine_id, place:/ชั้น|โซน/.test(fz) ? fz.replace('/', ' / ') : fz.replace('/', ' / โซน '), location:log.location || '',
     asset:log.asset_no || '', date:log.date, operator:log.operator || '', note:log.remark || '',
     overall:(bad || notDone.length) ? 'fail' : 'pass', hasWarn:false, pmName:'Preventive Maintenance (รอบ ' + round + ')',
     items:labels.map((t, i) => ({label:t, res:done.indexOf(i+1) >= 0 ? 'pass' : (notDone.indexOf(i+1) >= 0 ? 'fail' : (bad ? 'fail' : 'pass')), val:'—'}))
@@ -16454,7 +16454,8 @@ async function csListFloor(floor, mode){
   (json.logs || []).forEach(l => {
     const id = String(l.machine_id || '').trim();
     if (!id || /ไม่สะดวก|unavail/.test(l.status || '')) return;
-    if (String(l.floor_zone || '').split('/')[0].trim() !== String(floor)) return;
+    // floor_zone ในชีตเป็น "ชั้น 19/โซน PC" (ข้อมูลเก่าอาจเป็น "19/PC") → ตัดคำว่า "ชั้น" ออกก่อนเทียบ
+    if (String(l.floor_zone || '').split('/')[0].replace(/^\s*ชั้น\s*/, '').trim().toUpperCase() !== String(floor).toUpperCase()) return;
     latest[id] = l;   // แถวหลังสุดของเดือนทับแถวก่อนหน้า
   });
   const sheets = Object.values(latest).map(eafCsData).sort((a,b) => String(a.id).localeCompare(String(b.id), 'en', {numeric:true}));
