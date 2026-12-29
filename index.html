@@ -13367,9 +13367,8 @@ body{font-family:'Sarabun',sans-serif;background:var(--bg);color:var(--text);min
     <div class="pm-section">
       <label>รอบ PM</label>
       <div class="pm-round-row">
-        <button class="pm-round-btn sel" id="pm-round-m" onclick="pmSetRound('M',this)"><span class="pm-ri">🔵</span>1 เดือน</button>
-        <button class="pm-round-btn" id="pm-round-q" onclick="pmSetRound('Q',this)"><span class="pm-ri">🟢</span>3 เดือน</button>
-        <button class="pm-round-btn" id="pm-round-s" onclick="pmSetRound('S',this)"><span class="pm-ri">🟣</span>1 ปี</button>
+        <button class="pm-round-btn sel" id="pm-round-m" onclick="pmSetRound('M',this)"><span class="pm-ri">🔵</span>รอบ M (ทุก 1 เดือน)</button>
+        <button class="pm-round-btn" id="pm-round-q" onclick="pmSetRound('Q',this)"><span class="pm-ri">🟢</span>รอบ Q (ทุก 3 เดือน)</button>
       </div>
     </div>
 
@@ -15875,25 +15874,29 @@ let pmRound = 'M';
 
 const PM_CHECKLIST_M = [
   'ทำความสะอาดทั่วไป',
-  'ล้างทำความสะอาดใบพัดลม'
+  'ล้างทำความสะอาดใบพัดลม',
+  'ทดสอบการทำงานหลังบำรุงรักษา',
+  'ตรวจสอบเสียงและการสั่นสะเทือนผิดปกติ',
+  'ตรวจสอบแรงดันไฟฟ้าและกระแสไฟ',
+  'ตรวจสอบการยึดแน่นของโครงสร้าง'
 ];
-const PM_CHECKLIST_Q = PM_CHECKLIST_M.concat([
+const PM_CHECKLIST_Q_ONLY = [
   'ตรวจสอบตรวจเช็ค สายพาน',
   'ตรวจสอบตรวจเช็ค มูเล่ย์',
   'อัดสารหล่อลื่น (จารบีแบบทนความร้อน)',
   'ตรวจการทำงานมอเตอร์ สวิตช์ การสั่นสะเทือน'
-]);
-const PM_CHECKLIST_S = PM_CHECKLIST_Q.concat([
+];
+const PM_CHECKLIST_YEAR = [
   'ตรวจเช็คการเกิดสนิม',
   'ตรวจสอบและปรับแต่งสายพาน',
   'ตรวจสอบลูกปืนมอเตอร์',
   'ตรวจเช็คความเป็นฉนวนและกราวด์ของอุปกรณ์ไฟฟ้า',
   'ตรวจวัดความเร็วรอบของมอเตอร์'
-]);
-const PM_CHECKLIST_BY_ROUND = {M:PM_CHECKLIST_M, Q:PM_CHECKLIST_Q, S:PM_CHECKLIST_S};
+];
+const PM_CHECKLIST_Q = PM_CHECKLIST_M.concat(PM_CHECKLIST_Q_ONLY, PM_CHECKLIST_YEAR);
 
 function pmChecklistItems() {
-  return PM_CHECKLIST_BY_ROUND[pmRound] || PM_CHECKLIST_M;
+  return pmRound === 'Q' ? PM_CHECKLIST_Q : PM_CHECKLIST_M;
 }
 function pmChecklistIdxArr() {
   const n = pmChecklistItems().length;
@@ -15928,7 +15931,15 @@ function pmSetRound(val, el) {
   }
 }
 
+let pmOpenedAt = null;
+function pmTimeRange() {
+  const today = new Date().toISOString().split('T')[0];
+  if (!pmOpenedAt || document.getElementById('pm-date').value !== today) return '';
+  const f = d => ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  return f(pmOpenedAt) + '-' + f(new Date());
+}
 function openPMForm() {
+  pmOpenedAt = new Date();
   if (selIdx === null) return;
   pmSelIdx = selIdx;
   const r = RAW[pmSelIdx];
@@ -16092,7 +16103,7 @@ function pmGetChecklist() {
   const idx = pmChecklistIdxArr();
   const done    = idx.filter(n =>  document.getElementById('pm-c'+n)?.checked);
   const notDone = idx.filter(n => !document.getElementById('pm-c'+n)?.checked);
-  return 'round:' + pmRound + '|done:' + (done.join(',') || '-') + '|notdone:' + (notDone.join(',') || '-') + '|v:2';
+  return 'round:' + pmRound + '|done:' + (done.join(',') || '-') + '|notdone:' + (notDone.join(',') || '-') + '|v:3' + (pmTimeRange() ? '|t:' + pmTimeRange() : '');
 }
 
 function pmToggleAll(btn) {
@@ -16130,7 +16141,7 @@ function pmBuildCheckSheetHtml() {
     id: val('pm-machineid'),
     place: ['ชั้น ' + floor, zone ? 'โซน ' + zone : '', val('pm-location')].filter(Boolean).join(' / '),
     model: pmGetModel(), asset: val('pm-asset'), date: val('pm-date'), operator: val('pm-operator'),
-    round: pmRound, done: done, bad: pmStatus === 'broken' || pmStatus === 'order', note: val('pm-note')
+    time: pmTimeRange(), round: pmRound, done: done, bad: pmStatus === 'broken' || pmStatus === 'order', note: val('pm-note')
   };
   return csDoc([eafSheetBody(o)], 'Check Sheet ' + o.id);
 }
@@ -16143,21 +16154,25 @@ function eafSheetBody(o) {
   const month = ok ? d.toLocaleDateString('th-TH', {month:'long'}) : '';
   const year = ok ? String(d.getFullYear() + 543) : '';
   const day = ok ? d.toLocaleDateString('th-TH', {day:'2-digit', month:'2-digit', year:'numeric'}) : '';
-  const roundTxt = {M:'M', Q:'Q', S:'Y'}[o.round] || '';
-  const inRound = (PM_CHECKLIST_BY_ROUND[o.round] || PM_CHECKLIST_M).length;
-  const items = PM_CHECKLIST_S;
+  const isQ = o.round === 'Q';
+  const items = isQ ? PM_CHECKLIST_Q : PM_CHECKLIST_M;
+  const qStart = PM_CHECKLIST_M.length, yStart = qStart + PM_CHECKLIST_Q_ONLY.length;
   const sec = txt => '<tr class="sec"><td>' + txt + '</td><td></td><td></td><td></td></tr>';
   let rows = '';
   items.forEach((label, i) => {
     if (i === 0) rows += sec('บำรุงรักษาประจำทุก 1 เดือน');
-    if (i === PM_CHECKLIST_M.length) rows += sec('บำรุงรักษาประจำทุก 3 เดือน');
-    if (i === PM_CHECKLIST_Q.length) rows += sec('บำรุงรักษาประจำทุก 1 ปี');
-    const code = i < PM_CHECKLIST_M.length ? 'M' : i < PM_CHECKLIST_Q.length ? 'Q' : 'S';
+    if (i === qStart) rows += sec('บำรุงรักษาประจำทุก 3 เดือน');
+    if (i === yStart) rows += sec('บำรุงรักษาประจำทุก 1 ปี');
+    const code = i < qStart ? 'M' : i < yStart ? 'Q' : 'S';
     // ค่าที่บันทึก: / = ทำความสะอาดแล้ว, N = ปกติ, ว่าง = ไม่ได้ทำ/นอกรอบ
-    const res = (i < inRound && !o.bad && o.done.indexOf(i+1) >= 0) ? (code === 'M' ? '/' : 'N') : '';
+    const res = (!o.bad && o.done.indexOf(i+1) >= 0) ? (i < 2 ? '/' : 'N') : '';
     rows += '<tr><td>' + csEsc(label) + '</td><td class="c">' + code + '</td><td></td><td class="c b">' + res + '</td></tr>';
   });
-  for (let i = 0; i < 9; i++) rows += '<tr><td></td><td></td><td></td><td></td></tr>';
+  for (let i = 0; i < (isQ ? 5 : 16); i++) rows += '<tr><td></td><td></td><td></td><td></td></tr>';
+  const [t1, t2] = (o.time || '').split('-');
+  const mins = s => { const p = s.split(':'); return +p[0] * 60 + +p[1]; };
+  let total = '';
+  if (t2) { const m = (mins(t2) - mins(t1) + 1440) % 1440; total = (m >= 60 ? Math.floor(m / 60) + ' ชม. ' : '') + (m % 60) + ' นาที'; }
   const note = [o.bad ? 'BD = Break Down (เครื่องชำรุด / ต้องซ่อม)' : '', o.note || ''].filter(Boolean).join(' · ');
   const v = x => '<span class="v">' + csEsc(x) + '</span>';
   const sign = name => '<td class="sg">' + (name ? '(' + csEsc(name) + ')' : '') + '</td>';
@@ -16166,15 +16181,15 @@ function eafSheetBody(o) {
     '<tr><td class="ttl" colspan="5"><img src="' + EAF_FORM_LOGO + '" alt=""><u>EXHAUST FAN</u></td></tr>' +
     '<tr><td colspan="2">ชื่อโครงการ : อาคารภูมิสิริมังคลานุสรณ์ โรงพยาบาลจุฬาลงกรณ์ สภากาชาดไทย</td><td colspan="2">สถานที่ : ' + v(o.place) + '</td><td>เดือน : ' + v(month) + '</td></tr>' +
     '<tr><td>ชื่ออุปกรณ์ : EXHAUST FAN</td><td>ยี่ห้อ : ' + v(o.brand) + '</td><td>รุ่น : ' + v(o.model) + '</td><td>ประสิทธิภาพ :</td><td>ปี : ' + v(year) + '</td></tr>' +
-    '<tr><td>รหัสอุปกรณ์ : ' + v(o.id) + '</td><td colspan="3">เลขครุภัณฑ์ : ' + v(o.asset) + '</td><td>รอบเวลา : ' + v(roundTxt) + '</td></tr></table>' +
+    '<tr><td>รหัสอุปกรณ์ : ' + v(o.id) + '</td><td colspan="3">เลขครุภัณฑ์ : ' + v(o.asset) + '</td><td>รอบเวลา : ' + v(isQ ? 'Q' : 'M') + '</td></tr></table>' +
     '<table class="ei"><colgroup><col><col style="width:44px"><col style="width:120px"><col style="width:126px"></colgroup>' +
     '<tr class="hd"><td>รายละเอียดการปฏิบัติงาน</td><td>รอบเวลา</td><td>ค่ามาตรฐาน</td><td>ค่าที่บันทึก</td></tr>' + rows + '</table>' +
     '<div class="box nt">คำแนะนำ / หมายเหตุ : ' + csEsc(note) + '</div>' +
     '<div class="box mt">วัสดุสิ้นเปลือง / ชิ้นส่วนที่ใช้ :</div>' +
     '<table class="es"><colgroup><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:20%"><col style="width:20%"><col style="width:20%"></colgroup>' +
     '<tr><td>วันที่ปฏิบัติงาน</td><td>เวลาเริ่มปฏิบัติ</td><td>เวลาเสร็จ</td><td>รวมเวลา</td><td>ผู้บันทึก</td><td>ผู้ตรวจสอบ</td><td>ผู้อนุมัติ</td></tr>' +
-    '<tr><td class="sg" style="white-space:nowrap;padding:0;font-size:10px;">' + day + '</td><td></td><td></td><td></td>' + sign(o.operator) + '<td class="sg">วิศวกร STB</td><td class="sg">PCSM</td></tr>' +
-    '<tr><td></td><td></td><td></td><td></td><td>วันที่....../....../......</td><td>วันที่....../....../......</td><td>วันที่....../....../......</td></tr></table>' +
+    '<tr><td class="sg" style="white-space:nowrap;padding:0;font-size:10px;">' + day + '</td><td class="sg">' + (t1 || '') + '</td><td class="sg">' + (t2 || '') + '</td><td class="sg">' + total + '</td>' + sign(o.operator) + '<td class="sg">วิศวกร STB</td><td class="sg">PCSM</td></tr>' +
+    '<tr><td></td><td></td><td></td><td></td><td>วันที่ ' + (day || '....../....../......') + '</td><td>วันที่....../....../......</td><td>วันที่....../....../......</td></tr></table>' +
     '<table class="el"><tr><td>N = Normal</td><td>AB = Abnormal</td><td>BD = Break Down</td><td>NI = Non Install</td><td>/ = Clean</td></tr>' +
     '<tr><td>W = Week</td><td>M = Month</td><td>Q = Quarter</td><td>SA = Semiannual</td><td>Y = Year</td></tr></table>' +
     '</div>';
@@ -16195,7 +16210,7 @@ async function pmHtmlToPdf(html) {
   try {
     const doc = f.contentDocument; doc.open(); doc.write(html); doc.close();
     await new Promise(res => { if (doc.readyState === 'complete') res(); else f.onload = res; });
-    try { await doc.fonts.ready; } catch(e) {}
+    try { await Promise.all(['400','700'].map(w => doc.fonts.load(w + ' 14px Sarabun', 'กขค EX'))); await doc.fonts.ready; } catch(e) {}
     const canvas = await html2canvas(doc.body, { scale: 2, windowWidth: 794, backgroundColor: '#ffffff', ignoreElements: el => el.classList && el.classList.contains('print-btn') });
     const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const k = Math.min(210 / canvas.width, 297 / canvas.height);
@@ -16313,7 +16328,7 @@ async function csRenderCanvas(html){
   try {
     const doc = f.contentDocument; doc.open(); doc.write(html); doc.close();
     await new Promise(res => { if (doc.readyState === 'complete') res(); else f.onload = res; });
-    try { await doc.fonts.ready; } catch(e) {}
+    try { await Promise.all(['400','700'].map(w => doc.fonts.load(w + ' 14px Sarabun', 'กขค EX'))); await doc.fonts.ready; } catch(e) {}
     return await html2canvas(doc.body, {scale:2, windowWidth:794, backgroundColor:'#ffffff', ignoreElements: el => el.classList && el.classList.contains('print-btn')});
   } finally { f.remove(); }
 }
@@ -16426,18 +16441,24 @@ function csFloorDialog(cfg){
 function eafCsData(log){
   const c = log.checklist || '';
   const m = /round:([^|]*)/.exec(c);
-  const round = m && PM_CHECKLIST_BY_ROUND[m[1].trim()] ? m[1].trim() : 'M';
+  const r0 = m ? m[1].trim() : 'M';
   const dm = /(?:^|\|)done:([^|]*)/.exec(c);
   const bad = /ชำรุด|broken|หยุด|ซ่อม|สั่งซื้อ/.test(log.status || '');
-  const all = PM_CHECKLIST_BY_ROUND[round].map((_, i) => i + 1);
-  // ข้อมูลก่อนเปลี่ยนแบบฟอร์ม (ไม่มี v:2) เลขข้อไม่ตรงกับรายการใหม่ → ถ้าไม่ชำรุดถือว่าทำครบตามรอบ
-  const done = (/\|v:2/.test(c) && dm) ? dm[1].split(',').map(Number).filter(n => n > 0) : (bad ? [] : all);
+  const picked = dm ? dm[1].split(',').map(Number).filter(n => n > 0) : [];
+  const seq = n => Array.from({length:n}, (_, i) => i + 1);
+  let round = (r0 === 'Q' || r0 === 'S') ? 'Q' : 'M';
+  let done;
+  if (/\|v:3/.test(c)) done = picked;
+  else if (/\|v:2/.test(c)) {                 // แบบ 11 ข้อ: ข้อที่ 3 ขึ้นไปเลื่อนไป 4 ตำแหน่ง
+    done = picked.map(n => n > 2 ? n + 4 : n);
+    if (picked.some(n => n > 2)) round = 'Q';
+  } else done = bad ? [] : seq(round === 'Q' ? PM_CHECKLIST_Q.length : PM_CHECKLIST_M.length);   // ก่อนเปลี่ยนแบบฟอร์ม
   const fz = String(log.floor_zone || '');
   return {
     app:'EAF', url:GS_URL, id:log.machine_id,
     place:[/ชั้น|โซน/.test(fz) ? fz.replace('/', ' / ') : fz.replace('/', ' / โซน '), log.location || ''].filter(Boolean).join(' / '),
     model:log.machine_no || '', asset:log.asset_no || '', date:log.date, operator:log.operator || '', note:log.remark || '',
-    round:round, done:done, bad:bad
+    round:round, done:done, bad:bad, time:(/\|t:(\d\d:\d\d-\d\d:\d\d)/.exec(c) || [])[1] || ''
   };
 }
 function csFloors(){ return [...new Set(RAW.map(r => String(r[6])))].sort((a,b) => floorOrder(a) - floorOrder(b)); }
