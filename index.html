@@ -16483,11 +16483,13 @@ function eafCsData(log){
     if (picked.some(n => n > 2)) round = 'Q';
   } else done = bad ? [] : seq(round === 'Q' ? PM_CHECKLIST_Q.length : PM_CHECKLIST_M.length);   // ก่อนเปลี่ยนแบบฟอร์ม
   const tag = k => (new RegExp('\\|' + k + ':([^|]*)').exec(c) || [])[1] || '';
+  // ข้อมูลเครื่องจากทะเบียนในแอพ ใช้เติมเมื่อแถวในชีตไม่มี
+  const app = (typeof RAW !== 'undefined' && RAW.find(r => String(r[0]).trim() === String(log.machine_id || '').trim())) || [];
   const fz = String(log.floor_zone || '');
   return {
     app:'EAF', url:GS_URL, id:log.machine_id,
-    place:[/ชั้น|โซน/.test(fz) ? fz.replace('/', ' / ') : fz.replace('/', ' / โซน '), log.location || ''].filter(Boolean).join(' / '),
-    model:log.machine_no || '', asset:log.asset_no || '', date:log.date, operator:log.operator || '', note:log.remark || '',
+    place:[/ชั้น|โซน/.test(fz) ? fz.replace('/', ' / ') : fz.replace('/', ' / โซน '), log.location || app[4] || ''].filter(Boolean).join(' / '),
+    model:log.model || log.machine_no || app[3] || '', asset:log.asset_no || (/^ไม่มี/.test(app[1] || '') ? '' : app[1]) || '', date:log.date, operator:log.operator || '', note:log.remark || '',
     round:round, done:done, bad:bad, brand:tag('b') || (pmSpecLoad()[log.machine_id] || {}).b || '', eff:tag('e') || (pmSpecLoad()[log.machine_id] || {}).e || '', mat:tag('m'), time:(/\|t:(\d\d:\d\d-\d\d:\d\d)/.exec(c) || [])[1] || ''
   };
 }
