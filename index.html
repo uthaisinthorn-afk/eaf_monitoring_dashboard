@@ -16210,7 +16210,6 @@ function eafSheetBody(o) {
   if (t2) { const m = (mins(t2) - mins(t1) + 1440) % 1440; total = (m >= 60 ? Math.floor(m / 60) + ' ชม. ' : '') + (m % 60) + ' นาที'; }
   const note = [o.bad ? 'BD = Break Down (เครื่องชำรุด / ต้องซ่อม)' : '', o.note || ''].filter(Boolean).join(' · ');
   const v = x => '<span class="v">' + csEsc(x) + '</span>';
-  const sign = name => '<td class="sg">' + (name ? '(' + csEsc(name) + ')' : '') + '</td>';
   return '<div class="page ef">' +
     '<table class="eh"><colgroup><col style="width:25%"><col style="width:20%"><col style="width:20%"><col style="width:20%"><col style="width:15%"></colgroup>' +
     '<tr><td class="ttl" colspan="5"><img src="' + EAF_FORM_LOGO + '" alt=""><u>EXHAUST FAN</u></td></tr>' +
@@ -16223,8 +16222,8 @@ function eafSheetBody(o) {
     '<div class="box mt">วัสดุสิ้นเปลือง / ชิ้นส่วนที่ใช้ : ' + csEsc(o.mat) + '</div>' +
     '<table class="es"><colgroup><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:20%"><col style="width:20%"><col style="width:20%"></colgroup>' +
     '<tr><td>วันที่ปฏิบัติงาน</td><td>เวลาเริ่มปฏิบัติ</td><td>เวลาเสร็จ</td><td>รวมเวลา</td><td>ผู้บันทึก</td><td>ผู้ตรวจสอบ</td><td>ผู้อนุมัติ</td></tr>' +
-    '<tr><td class="sg" style="white-space:nowrap;padding:0;font-size:14px;">' + day + '</td><td class="sg">' + (t1 || '') + '</td><td class="sg">' + (t2 || '') + '</td><td class="sg">' + total + '</td>' + sign(o.operator) + '<td class="sg">วิศวกร STB</td><td class="sg">PCSM</td></tr>' +
-    '<tr><td></td><td></td><td></td><td></td><td>วันที่ ' + (day || '....../....../......') + '</td><td>วันที่....../....../......</td><td>วันที่....../....../......</td></tr></table>' +
+    '<tr><td class="sg" style="white-space:nowrap;padding:0;font-size:14px;">' + day + '</td><td class="sg">' + (t1 || '') + '</td><td class="sg">' + (t2 || '') + '</td><td class="sg">' + total + '</td>' + '<td class="sg"></td><td class="sg"></td><td class="sg"></td></tr>' +
+    '<tr><td></td><td></td><td></td><td></td><td>วันที่....../....../......</td><td>วันที่....../....../......</td><td>วันที่....../....../......</td></tr></table>' +
     '<table class="el"><tr><td>N = Normal</td><td>AB = Abnormal</td><td>BD = Break Down</td><td>NI = Non Install</td><td>/ = Clean</td></tr>' +
     '<tr><td>W = Week</td><td>M = Month</td><td>Q = Quarter</td><td>SA = Semiannual</td><td>Y = Year</td></tr></table>' +
     '</div>';
