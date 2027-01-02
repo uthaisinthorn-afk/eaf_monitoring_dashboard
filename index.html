@@ -16176,9 +16176,9 @@ const EAF_STD = {
   'KCE400':  { volt: '220', amp: '0.22', rpm: '935', flow: '445' },   // KCE 400M (50 Hz, High)
   'KCE600':  { volt: '220', amp: '0.46', rpm: '890', flow: '585' },   // KCE 600M (50 Hz, High)
   'FSA180D': { volt: '220', amp: '0.74', rpm: '1,350' },   // 1Ph 220-240V 50Hz, High
-  'FSA200D': { amp: '', volt: '220', kw: '0.27', rpm: '1,400' },   // 4P 1Ph 50Hz
-  'FSA225D': { amp: '', volt: '220', kw: '0.113', rpm: '920' },     // 6P 1Ph 50Hz
-  'FSA250D': { amp: '', volt: '220', kw: '0.27', rpm: '900' }       // 6P 1Ph 50Hz
+  'FSA200D': { amp: '1.05', volt: '220', kw: '0.27', rpm: '1,400' },   // 4P 1Ph 50Hz
+  'FSA225D': { amp: '1.05', volt: '220', kw: '0.113', rpm: '920' },     // 6P 1Ph 50Hz
+  'FSA250D': { amp: '2.19', volt: '220', kw: '0.27', rpm: '900' }       // 6P 1Ph 50Hz
 };
 function eafStd(model) {
   const k = String(model || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(KCE\d+)M$/, '$1');
